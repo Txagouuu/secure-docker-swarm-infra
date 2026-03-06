@@ -1,0 +1,127 @@
+version: "3.7"
+
+services:
+  chatwoot_app:
+    image: chatwoot/chatwoot:latest #utilize sempre a versão mais recente disponível no Docker Hub para garantir que você tenha as últimas correções de segurança e melhorias de desempenho
+    # O comando abaixo lê os arquivos do Docker Secrets e os exporta como variáveis de ambiente
+    command: >
+      /bin/sh -c "
+      export SECRET_KEY_BASE=$$(cat /run/secrets/secret_key) &&
+      export DATABASE_URL=$$(cat /run/secrets/db_url) &&
+      export SMTP_PASSWORD=$$(cat /run/secrets/smtp_pass) &&
+      docker/entrypoints/rails.sh bundle exec rails s -p 3000 -b 0.0.0.0"
+    volumes:
+      - chatwoot_data:/app/storage
+    networks:
+      - network_public
+    secrets:
+    #secreta_key, db_url e smtp_pass são os nomes dos secrets que devem ser criados previamente no Docker Swarm utilizando o comando "docker secret create <nome_do_secret> <arquivo_com_o_conteudo_do_secret>"
+      - secret_key  
+      - db_url  
+      - smtp_pass 
+    environment:
+      INSTALLATION_NAME: nomequalquer
+      NODE_ENV: production
+      RAILS_ENV: production
+      INSTALLATION_ENV: docker
+      FRONTEND_URL: https://chat.exemplo.com.br
+      DEFAULT_LOCALE: pt_BR
+      FORCE_SSL: "true"
+      ENABLE_ACCOUNT_SIGNUP: "false"
+      REDIS_URL: redis://redis:6379
+      MAILER_SENDER_EMAIL: exemplo@gmail.com
+      SMTP_DOMAIN: gmail.com
+      SMTP_ADDRESS: smtp.gmail.com
+      SMTP_PORT: 587
+      SMTP_USERNAME: exemplo@gmail.com
+      SMTP_AUTHENTICATION: plain
+      SMTP_ENABLE_STARTTLS_AUTO: "true"
+      SMTP_OPENSSL_VERIFY_MODE: none
+      MAILER_INBOUND_EMAIL_DOMAIN: exemplo@gmail.com
+      ACTIVE_STORAGE_SERVICE: local
+      RAILS_LOG_TO_STDOUT: "true"
+      USE_INBOX_AVATAR_FOR_BOT: "true"
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+      labels:
+        - traefik.enable=true
+        - traefik.http.routers.chatwoot_app.rule=Host(`chat.exemplo.com.br`) # Substitua pelo domínio que deseja utilizar para acessar o Chatwoot
+        - traefik.http.routers.chatwoot_app.service=chatwoot_app
+        - traefik.http.routers.chatwoot_app.entrypoints=websecure
+        - traefik.http.routers.chatwoot_app.tls.certresolver=letsencryptresolver
+        - traefik.http.routers.chatwoot_app.tls=true
+        - traefik.http.services.chatwoot_app.loadbalancer.server.port=3000
+        - traefik.http.middlewares.sslheader.headers.customrequestheaders.X-Forwarded-Proto=https
+        - traefik.http.routers.chatwoot_app.middlewares=sslheader
+
+  chatwoot_worker:
+    image: chatwoot/chatwoot:latest
+    # O comando abaixo lê os arquivos do Docker Secrets e os exporta como variáveis de ambiente
+    command: >
+      /bin/sh -c "
+      export SECRET_KEY_BASE=$$(cat /run/secrets/secret_key) &&
+      export DATABASE_URL=$$(cat /run/secrets/db_url) &&
+      export SMTP_PASSWORD=$$(cat /run/secrets/smtp_pass) &&
+      bundle exec sidekiq -C config/sidekiq.yml"
+    volumes:
+      - chatwoot_data:/app/storage
+    networks:
+      - network_public
+    secrets:
+    #secreta_key, db_url e smtp_pass são os nomes dos secrets que devem ser criados previamente no Docker Swarm utilizando o comando "docker secret create <nome_do_secret> <arquivo_com_o_conteudo_do_secret>"
+      - secret_key
+      - db_url
+      - smtp_pass
+    environment:
+      INSTALLATION_NAME: nomequalquer
+      NODE_ENV: production
+      RAILS_ENV: production
+      INSTALLATION_ENV: docker
+      FRONTEND_URL: https://chat.exemplo.com.br # Substitua pelo domínio que deseja utilizar para acessar o Chatwoot
+      DEFAULT_LOCALE: pt_BR
+      FORCE_SSL: "true"
+      REDIS_URL: redis://redis:6379
+      MAILER_SENDER_EMAIL: exemplo@gmail.com
+      SMTP_DOMAIN: gmail.com
+      SMTP_ADDRESS: smtp.gmail.com
+      SMTP_PORT: 587
+      SMTP_USERNAME: exemplo@gmail.com
+      SMTP_AUTHENTICATION: plain
+      SMTP_ENABLE_STARTTLS_AUTO: "true"
+      SMTP_OPENSSL_VERIFY_MODE: none
+      RAILS_LOG_TO_STDOUT: "true"
+      ACTIVE_STORAGE_SERVICE: local
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+secrets:
+  db_url:
+    external: true
+  smtp_pass:
+    external: true
+  secret_key:
+    external: true
+
+volumes:
+  chatwoot_data:
+    external: true
+
+networks:
+  network_public:
+    external: true

@@ -1,0 +1,35 @@
+version: "3.7"
+
+services:
+  redis:
+    image: redis:latest
+    command: [
+        "redis-server",
+        "--appendonly", "yes",
+        "--port", "6379",
+        "--maxmemory", "400mb",
+        "--maxmemory-policy", "allkeys-lru"
+      ]
+    volumes:
+      - redis_data:/data
+    networks:
+      - network_public
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          memory: 512M
+
+volumes:
+  redis_data:
+    external: true
+    name: redis_data
+
+networks:
+  network_public:
+    external: true
+    name: network_public

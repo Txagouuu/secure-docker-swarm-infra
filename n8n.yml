@@ -1,0 +1,49 @@
+version: "3.7"
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    networks:
+      - network_public
+    secrets:
+      - n8n_db_pass
+      - n8n_enc_key
+    environment:
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=n8n_database
+      - DB_POSTGRESDB_USER=postgres
+      # O n8n moderno aceita _FILE para algumas variáveis ou o uso direto do path
+      - DB_POSTGRESDB_PASSWORD_FILE=/run/secrets/n8n_db_pass
+      - N8N_ENCRYPTION_KEY_FILE=/run/secrets/n8n_enc_key
+      - WEBHOOK_URL=https://bot.exemplo.com.br/ # Substitua pelo domínio que deseja utilizar para acessar o n8n
+      - N8N_PROTOCOL=https
+      - NODE_ENV=production
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - TZ=America/Sao_Paulo
+    volumes:
+      - n8n_data:/home/node/.n8n
+    deploy:
+      mode: replicated
+      replicas: 1
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.n8n.rule=Host(`bot.exemplo.com.br`)" # Substitua pelo domínio que deseja utilizar para acessar o n8n
+        - "traefik.http.routers.n8n.entrypoints=websecure"
+        - "traefik.http.routers.n8n.tls.certresolver=letsencryptresolver"
+        - "traefik.http.services.n8n.loadbalancer.server.port=5678"
+
+secrets:
+  n8n_db_pass:
+    external: true
+  n8n_enc_key:
+    external: true
+
+volumes:
+  n8n_data:
+    external: true
+
+networks:
+  network_public:
+    external: true
